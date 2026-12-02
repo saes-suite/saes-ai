@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [Released]
+
+## [0.6.0] — 2026-12-02 (@rorro6787)
+
 ### Removed
 
 - Removed the unimplemented `saes_ai.mcp` skeleton (`SAESMCPServer`, `SAES_MCP_TOOLS`, `saes-mcp` CLI script, `make start-mcp`) and legacy `src/saes_ai/plugins/claude/plugin.json` manifest; `saes-ai` focuses exclusively on the conversational AI backend for `saes-ui`, while coding-agent workflows are served by `saes-plugins`.
@@ -19,8 +23,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Added comprehensive mocked unit and streaming integration test suite (`tests/unit/test_agent_providers.py`) covering OpenAI, Anthropic, Gemini, and local Ollama tool-calling loops, reasoning extraction, retry/redaction safeguards, provider discovery, and FastAPI NDJSON streaming events (raising test coverage to >84%).
-
-## [Released]
 
 ## [0.5.0] — 2026-11-27 (@rorro6787)
 
