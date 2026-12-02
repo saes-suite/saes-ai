@@ -1,4 +1,4 @@
-.PHONY: help install start-api start-api-debug start-mcp build lint format test ci release-dry-run release-stamp version branch
+.PHONY: help install start-api start-api-debug build lint format test ci release-dry-run release-stamp version branch
 
 # ── Variables ────────────────────────────────────────────────
 BUMP      ?= minor
@@ -19,9 +19,6 @@ start-api: ## Launch standalone SAES-AI FastAPI REST server
 
 start-api-debug: ## Launch standalone SAES-AI FastAPI REST server with DEBUG console logging
 	SAES_AI_LOG_LEVEL=DEBUG uv run uvicorn saes_ai.server.app:app --reload --port 8070 --log-level debug
-
-start-mcp: ## Run SAES MCP server via stdio
-	uv run saes-mcp
 
 build: ## Build wheel and sdist packages
 	uv build

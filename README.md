@@ -4,28 +4,26 @@
 
 # SAES-AI
 
-> AI Agent, Chat Assistant, and Model Context Protocol (MCP) server for the Stochastic Algorithm Evaluation Suite (SAES).
+> Conversational Statistical AI Assistant backend powering the SAES Web/Desktop Studio (`saes-ui`).
 
 ## Overview
 
-`saes-ai` extends `saes` with intelligent conversational capabilities:
-- **Statistical Chat Assistant**: Ask natural-language questions about ANOVA results, normality violations, Welch tests, and effect sizes.
-- **Multi-Provider Support**: Integrates with local Ollama, Anthropic Claude, OpenAI GPT, Google Gemini, plus deterministic offline fallbacks.
-- **Model Context Protocol (MCP)**: Run `saes-mcp` to expose SAES statistical routines directly to Claude Desktop, Cursor, and compliant agents.
-- **Modular FastAPI Router**: Seamlessly mounted into the unified SAES server or run standalone on `:8070`.
+`saes-ai` connects Large Language Models to the deterministic statistical engine of `saes` inside `saes-ui` (for coding-agent workflows against the `saes` Python API, see [`saes-plugins`](https://github.com/saes-suite/saes-plugins)):
+
+- **Tool-Grounded Statistical Chat Assistant**: Natural-language exploration, hypothesis testing, Bayesian ranking, power/MDES/TOST analysis, Pareto/EAF comparisons, and publication plotting — every numerical calculation executes deterministically via 25 `saes` backend tools with zero LLM-fabricated statistics.
+- **Multi-Provider Support**: Integrates with local **Ollama** (for offline/private, reproducible execution with fixed model weights), **Anthropic Claude**, **OpenAI GPT**, and **Google Gemini**.
+- **Interactive UI Integration**: Streams NDJSON tokens, reasoning blocks, inline Plotly/table artifacts, and `navigate_ui` actions to `saes-ui` over FastAPI (`:8070`).
 
 ## Quickstart
 
-```bash
-# Install with uv
-uv add saes-ai
+`saes-ai` is designed to run alongside `saes` (`:8060`) and `saes-ui` (`:1420`) via the [`saes-bundle`](https://github.com/saes-suite/saes-bundle) umbrella workspace, Docker Compose, or the SAES Desktop application.
 
-# Or with dev tools
+```bash
+# Clone and install locally with uv
+git clone https://github.com/saes-suite/saes-ai.git
+cd saes-ai
 make install
 
-# Run standalone REST API server (:8070)
+# Run standalone FastAPI REST/streaming server (:8070)
 make start-api
-
-# Run MCP server
-saes-mcp
 ```

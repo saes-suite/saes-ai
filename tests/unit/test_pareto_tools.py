@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from saes_ai.chat.tools import TOOL_REGISTRY, ToolContext, execute_tool
-from saes_ai.mcp.tools import SAES_MCP_TOOLS
 
 try:
     HAS_PARETO_PLUGIN = importlib.util.find_spec("saes.plugins.pareto") is not None
@@ -116,6 +115,3 @@ def test_pareto_navigation_and_registry(tmp_path: Path) -> None:
         "extract_pareto_indicators",
     ):
         assert name in TOOL_REGISTRY
-
-    mcp_names = {t.name for t in SAES_MCP_TOOLS}
-    assert {"run_pareto_eaf_comparison", "run_pareto_coverage", "extract_pareto_indicators"}.issubset(mcp_names)
