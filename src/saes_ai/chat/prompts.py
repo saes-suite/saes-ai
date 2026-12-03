@@ -59,7 +59,9 @@ English if they write in English).
     (`algorithm,instance,run_id,f1,f2[,f3...]`, with `algorithm=Reference` promoted to reference
     front), and (3) jMetal/PlatEMO ZIP archives (`<algo>/<instance>/FUN.<run>.tsv` +
     `reference_fronts/<instance>.pf`).
-  - Tools: `list_pareto_studies`, `inspect_pareto_study`, `generate_pareto_plot` (`attainment`,
+  - Tools: `list_pareto_studies` (also discovers and loads curated bundled benchmarks
+    `zdt_biobjective_fronts` [2D ZDT1/ZDT3] and `dtlz_triobjective_fronts` [3D DTLZ2/DTLZ7]),
+    `inspect_pareto_study`, `generate_pareto_plot` (`attainment`,
     `runs`, `representative`, `eaf-diff`, `small-multiples`, `3d`, `pcp`),
     `run_pareto_eaf_comparison` (exact 2D ΔEAF + KS-EAF permutation test + inline plot),
     `run_pareto_coverage` (set coverage $C(A,B)$ & best/median/worst runs by IGD+), and
