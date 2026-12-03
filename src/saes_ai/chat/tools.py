@@ -1128,6 +1128,17 @@ def _tool_list_pareto_studies(ctx: ToolContext, args: dict[str, Any]) -> dict[st
     pareto = _import_pareto_plugin()
     cdir = _get_pareto_collections_dir(ctx)
 
+    load_bundled = str(args.get("load_bundled", "") or "").strip()
+    if load_bundled:
+        if not hasattr(pareto, "load_bundled_collection"):
+            raise RuntimeError(
+                "Installed `saes` version does not provide bundled Pareto collections "
+                "(`pareto.load_bundled_collection`)."
+            )
+        save_as = str(args.get("save_as", "") or "").strip() or None
+        bundled_coll = pareto.load_bundled_collection(load_bundled, collection_name=save_as)
+        (cdir / f"{bundled_coll.name}.json").write_text(bundled_coll.model_dump_json(), encoding="utf-8")
+
     if bool(args.get("create_demo", False)):
         demo_name = str(args.get("demo_name", "demo_moo_suite")).strip() or "demo_moo_suite"
         demo_coll = pareto.create_demo_collection(n_runs=12, seed=42, name=demo_name)
@@ -1150,7 +1161,11 @@ def _tool_list_pareto_studies(ctx: ToolContext, args: dict[str, Any]) -> dict[st
             )
         except Exception:
             continue
-    return {"count": len(items), "studies": items}
+
+    bundled_info = (
+        list(pareto.describe_bundled_collections()) if hasattr(pareto, "describe_bundled_collections") else []
+    )
+    return {"count": len(items), "studies": items, "bundled_collections": bundled_info}
 
 
 def _tool_inspect_pareto_study(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -1828,15 +1843,29 @@ SAES_AGENT_TOOLS: list[ToolSpec] = [
     ToolSpec(
         name="list_pareto_studies",
         description=(
-            "List all stored multi-objective Pareto front studies available in the SAES Pareto & EAF plugin, "
-            "optionally creating the built-in ZDT1–3 & DTLZ2 demo suite when requested."
+            "List all stored multi-objective Pareto front studies and curated bundled benchmarks "
+            "(2D ZDT1/ZDT3 and 3D DTLZ2/DTLZ7) available in the SAES Pareto & EAF plugin, "
+            "optionally loading a curated bundled collection or generating the synthetic demo suite when requested."
         ),
         parameters={
             "type": "object",
             "properties": {
+                "load_bundled": {
+                    "type": "string",
+                    "description": (
+                        "Optional canonical name or alias of a bundled Pareto collection to load "
+                        "(e.g., 'zdt_biobjective_fronts' or 'dtlz_triobjective_fronts') when requested by the user."
+                    ),
+                },
+                "save_as": {
+                    "type": "string",
+                    "description": "Optional custom study name when loading a bundled Pareto collection.",
+                },
                 "create_demo": {
                     "type": "boolean",
-                    "description": "Set true only if the user explicitly asks to generate the built-in demo MOO suite.",
+                    "description": (
+                        "Set true only if the user explicitly asks to generate the synthetic demo MOO suite."
+                    ),
                     "default": False,
                 },
                 "demo_name": {"type": "string", "default": "demo_moo_suite"},

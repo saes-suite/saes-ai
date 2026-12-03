@@ -30,6 +30,20 @@ def test_pareto_tools_end_to_end(tmp_path: Path) -> None:
     assert res_list["ok"] is True
     assert res_list["count"] == 1
     assert res_list["studies"][0]["name"] == "ai_demo"
+    assert isinstance(res_list.get("bundled_collections"), list)
+
+    # 1b. Load a curated bundled Pareto collection when supported by installed saes
+    from saes.plugins import pareto as pareto_mod
+
+    if hasattr(pareto_mod, "load_bundled_collection"):
+        assert len(res_list["bundled_collections"]) >= 2
+        res_bundled = execute_tool(
+            ctx,
+            "list_pareto_studies",
+            {"load_bundled": "zdt_biobjective_fronts", "save_as": "ai_zdt"},
+        )
+        assert res_bundled["ok"] is True
+        assert any(s["name"] == "ai_zdt" for s in res_bundled["studies"])
 
     # 2. Inspect study summary
     res_inspect = execute_tool(ctx, "inspect_pareto_study", {"study_name": "ai_demo"})
