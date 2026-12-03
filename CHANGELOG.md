@@ -7,11 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [Released]
+
+## [0.7.0] — 2026-12-03 (@rorro6787)
+
 ### Added
 
 - Extended `list_pareto_studies` in `saes_ai.chat.tools` (and updated `STATISTICAL_SYSTEM_PROMPT`) to report curated bundled Pareto front benchmarks (`zdt_biobjective_fronts` and `dtlz_triobjective_fronts`) and load them directly via `load_bundled` and optional `save_as`.
-
-## [Released]
 
 ## [0.6.0] — 2026-12-02 (@rorro6787)
 
