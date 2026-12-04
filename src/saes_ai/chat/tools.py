@@ -12,6 +12,7 @@ import importlib
 import inspect
 import io
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,6 +36,7 @@ class ToolContext:
     """Runtime context passed to every agent tool invocation."""
 
     datasets_dir: Path
+    workspace: Any | None = None
     active_dataset_name: str | None = None
     staged_csv: str | None = None
     staged_filename: str | None = None
@@ -117,12 +119,21 @@ def _import_saes_server_helper(name: str, feature_label: str) -> Callable[..., A
 
 
 def _sanitize_csv_filename(name: str) -> str:
-    safe = Path(name.strip()).name
-    if not safe:
-        safe = "dataset.csv"
-    if not safe.lower().endswith(".csv"):
-        safe = f"{safe}.csv"
-    return safe
+    raw = (name or "").strip()
+    if not raw:
+        return "dataset.csv"
+    if "\x00" in raw or "/" in raw or "\\" in raw or ".." in raw or raw.startswith("."):
+        raise ValueError(f"Invalid dataset filename: {name!r}")
+    if not raw.lower().endswith(".csv"):
+        raw = f"{raw}.csv"
+    return raw
+
+
+def _safe_pareto_name(name: str) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9._-]+", "_", name.strip()).strip("._-")
+    if not cleaned:
+        raise ValueError(f"Invalid Pareto study name: {name!r}")
+    return cleaned
 
 
 def _resolve_dataset_csv(
@@ -137,9 +148,17 @@ def _resolve_dataset_csv(
     target = dataset_name or ctx.active_dataset_name
     if target:
         safe = _sanitize_csv_filename(target)
-        file_path = ctx.datasets_dir / safe
-        if file_path.exists() and file_path.is_file():
-            return file_path.read_text(encoding="utf-8", errors="replace"), safe, file_path
+        if ctx.workspace is not None:
+            try:
+                file_path, _readonly = ctx.workspace.resolve_read(safe)
+                return file_path.read_text(encoding="utf-8", errors="replace"), safe, file_path
+            except Exception:
+                pass
+        else:
+            root_resolved = ctx.datasets_dir.resolve()
+            file_path = (root_resolved / safe).resolve()
+            if file_path.is_relative_to(root_resolved) and file_path.is_file():
+                return file_path.read_text(encoding="utf-8", errors="replace"), safe, file_path
         if ctx.staged_csv is not None and (ctx.staged_filename == target or ctx.staged_filename == safe):
             return ctx.staged_csv, safe, None
         raise FileNotFoundError(f"Dataset '{safe}' not found in SAES storage.")
@@ -200,15 +219,28 @@ def _suggest_column_mapping(columns: list[str]) -> dict[str, str]:
 
 
 def _tool_list_datasets(ctx: ToolContext, _args: dict[str, Any]) -> dict[str, Any]:
-    ctx.datasets_dir.mkdir(parents=True, exist_ok=True)
-    files = sorted(ctx.datasets_dir.glob("*.csv"), key=lambda p: p.stat().st_mtime, reverse=True)
-    items: list[dict[str, Any]] = []
+    file_entries: list[tuple[Path, bool, str]] = []
+    if ctx.workspace is not None:
+        for rec in ctx.workspace.list_datasets():
+            try:
+                fpath, readonly = ctx.workspace.resolve_read(rec.filename)
+                file_entries.append((fpath, readonly, rec.source))
+            except Exception:
+                continue
+    else:
+        ctx.datasets_dir.mkdir(parents=True, exist_ok=True)
+        for f in sorted(ctx.datasets_dir.glob("*.csv"), key=lambda p: p.stat().st_mtime, reverse=True):
+            if f.is_file() and not f.name.startswith("."):
+                file_entries.append((f, False, "user"))
 
-    for f in files:
+    items: list[dict[str, Any]] = []
+    for f, readonly, source in file_entries:
         stat = f.stat()
         entry: dict[str, Any] = {
             "filename": f.name,
             "size_bytes": stat.st_size,
+            "readonly": readonly,
+            "source": source,
         }
         try:
             df = CSVReader().read(f)
@@ -299,6 +331,11 @@ def _tool_create_dataset(ctx: ToolContext, args: dict[str, Any]) -> dict[str, An
     rows = args.get("rows")
 
     target_path = ctx.datasets_dir / filename
+    if ctx.workspace is not None and ctx.workspace.is_builtin_filename(filename):
+        return {
+            "saved": False,
+            "error": f"Built-in dataset '{filename}' is read-only and cannot be overwritten.",
+        }
     if target_path.exists() and not overwrite:
         return {
             "saved": False,
@@ -318,8 +355,15 @@ def _tool_create_dataset(ctx: ToolContext, args: dict[str, Any]) -> dict[str, An
         }
 
     val_report = DatasetValidator().validate(df)
-    ctx.datasets_dir.mkdir(parents=True, exist_ok=True)
-    target_path.write_text(csv_text, encoding="utf-8")
+    if ctx.workspace is not None:
+        try:
+            ctx.workspace.write_text(filename, csv_text)
+        except Exception as exc:
+            detail = getattr(exc, "detail", str(exc))
+            return {"saved": False, "error": str(detail)}
+    else:
+        ctx.datasets_dir.mkdir(parents=True, exist_ok=True)
+        target_path.write_text(csv_text, encoding="utf-8")
     ctx.active_dataset_name = filename
 
     ctx.emit_ui_action({"type": "refresh_datasets"})
@@ -418,10 +462,18 @@ def _tool_edit_dataset(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]
 
     saved_path: str | None = None
     if save:
-        ctx.datasets_dir.mkdir(parents=True, exist_ok=True)
-        out_path = ctx.datasets_dir / target_filename
-        out_path.write_text(updated_csv, encoding="utf-8")
-        saved_path = str(out_path)
+        if ctx.workspace is not None:
+            try:
+                out_path = ctx.workspace.write_text(target_filename, updated_csv)
+            except Exception as exc:
+                detail = getattr(exc, "detail", str(exc))
+                return {"filename": target_filename, "saved": False, "error": str(detail)}
+            saved_path = target_filename if ctx.workspace.is_partitioned else str(out_path)
+        else:
+            ctx.datasets_dir.mkdir(parents=True, exist_ok=True)
+            out_path = ctx.datasets_dir / target_filename
+            out_path.write_text(updated_csv, encoding="utf-8")
+            saved_path = str(out_path)
         ctx.active_dataset_name = target_filename
         ctx.emit_ui_action({"type": "refresh_datasets"})
 
@@ -450,10 +502,18 @@ def _tool_edit_dataset(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]
 
 def _tool_delete_dataset(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     safe = _sanitize_csv_filename(str(args["dataset_name"]))
-    file_path = ctx.datasets_dir / safe
-    if not file_path.exists():
-        return {"deleted": False, "error": f"Dataset '{safe}' does not exist."}
-    file_path.unlink()
+    if ctx.workspace is not None:
+        try:
+            ctx.workspace.delete(safe)
+        except Exception as exc:
+            detail = getattr(exc, "detail", str(exc))
+            return {"deleted": False, "error": str(detail)}
+    else:
+        root_resolved = ctx.datasets_dir.resolve()
+        file_path = (root_resolved / safe).resolve()
+        if not file_path.is_relative_to(root_resolved) or not file_path.exists():
+            return {"deleted": False, "error": f"Dataset '{safe}' does not exist."}
+        file_path.unlink()
     if ctx.active_dataset_name == safe:
         ctx.active_dataset_name = None
     ctx.emit_ui_action({"type": "refresh_datasets"})
@@ -1092,12 +1152,15 @@ def _tool_generate_reproducibility(ctx: ToolContext, args: dict[str, Any]) -> di
     }
 
 
-def _get_pareto_collections_dir(ctx: ToolContext) -> Path:
+def _get_pareto_collections_dir(ctx: ToolContext, *, create: bool = True) -> Path:
     import os
 
+    if ctx.workspace is not None:
+        return Path(ctx.workspace.get_pareto_dir(create=create))
     custom = os.getenv("SAES_PARETO_DIR")
     path = Path(custom).resolve() if custom else (ctx.datasets_dir / "_pareto_collections").resolve()
-    path.mkdir(parents=True, exist_ok=True)
+    if create:
+        path.mkdir(parents=True, exist_ok=True)
     return path
 
 
@@ -1113,11 +1176,11 @@ def _import_pareto_plugin() -> Any:
 
 def _load_pareto_collection(ctx: ToolContext, study_name: str) -> Any:
     pareto = _import_pareto_plugin()
-    cdir = _get_pareto_collections_dir(ctx)
-    clean = Path(study_name.strip()).name.removesuffix(".json")
-    target = cdir / f"{clean}.json"
-    if not target.is_file():
-        available = sorted(p.stem for p in cdir.glob("*.json"))
+    cdir = _get_pareto_collections_dir(ctx, create=False)
+    clean = _safe_pareto_name(study_name.removesuffix(".json"))
+    target = (cdir / f"{clean}.json").resolve()
+    if not target.is_relative_to(cdir.resolve()) or not target.is_file():
+        available = sorted(p.stem for p in cdir.glob("*.json")) if cdir.is_dir() else []
         raise FileNotFoundError(
             f"Pareto study '{study_name}' not found. Available Pareto studies: {available or 'none'}."
         )
@@ -1126,41 +1189,51 @@ def _load_pareto_collection(ctx: ToolContext, study_name: str) -> Any:
 
 def _tool_list_pareto_studies(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     pareto = _import_pareto_plugin()
-    cdir = _get_pareto_collections_dir(ctx)
-
     load_bundled = str(args.get("load_bundled", "") or "").strip()
+    create_demo = bool(args.get("create_demo", False))
+    cdir = _get_pareto_collections_dir(ctx, create=bool(load_bundled or create_demo))
+
     if load_bundled:
         if not hasattr(pareto, "load_bundled_collection"):
             raise RuntimeError(
                 "Installed `saes` version does not provide bundled Pareto collections "
                 "(`pareto.load_bundled_collection`)."
             )
-        save_as = str(args.get("save_as", "") or "").strip() or None
+        raw_save_as = str(args.get("save_as", "") or "").strip()
+        save_as = _safe_pareto_name(raw_save_as) if raw_save_as else None
         bundled_coll = pareto.load_bundled_collection(load_bundled, collection_name=save_as)
-        (cdir / f"{bundled_coll.name}.json").write_text(bundled_coll.model_dump_json(), encoding="utf-8")
+        safe_bundled = _safe_pareto_name(bundled_coll.name)
+        target = (cdir / f"{safe_bundled}.json").resolve()
+        if not target.is_relative_to(cdir.resolve()):
+            raise ValueError("Invalid Pareto study path.")
+        target.write_text(bundled_coll.model_dump_json(), encoding="utf-8")
 
-    if bool(args.get("create_demo", False)):
-        demo_name = str(args.get("demo_name", "demo_moo_suite")).strip() or "demo_moo_suite"
+    if create_demo:
+        demo_name = _safe_pareto_name(str(args.get("demo_name", "demo_moo_suite")).strip() or "demo_moo_suite")
         demo_coll = pareto.create_demo_collection(n_runs=12, seed=42, name=demo_name)
-        (cdir / f"{demo_name}.json").write_text(demo_coll.model_dump_json(), encoding="utf-8")
+        target = (cdir / f"{demo_name}.json").resolve()
+        if not target.is_relative_to(cdir.resolve()):
+            raise ValueError("Invalid Pareto study path.")
+        target.write_text(demo_coll.model_dump_json(), encoding="utf-8")
 
     items: list[dict[str, Any]] = []
-    for path in sorted(cdir.glob("*.json")):
-        try:
-            coll = pareto.FrontCollection.model_validate_json(path.read_text(encoding="utf-8"))
-            summ = coll.summary()
-            items.append(
-                {
-                    "name": summ.name,
-                    "instances": list(summ.instances),
-                    "algorithms": list(summ.algorithms),
-                    "total_fronts": summ.total_fronts,
-                    "total_points": summ.total_points,
-                    "has_references": len(summ.reference_instances) > 0,
-                }
-            )
-        except Exception:
-            continue
+    if cdir.is_dir():
+        for path in sorted(cdir.glob("*.json")):
+            try:
+                coll = pareto.FrontCollection.model_validate_json(path.read_text(encoding="utf-8"))
+                summ = coll.summary()
+                items.append(
+                    {
+                        "name": summ.name,
+                        "instances": list(summ.instances),
+                        "algorithms": list(summ.algorithms),
+                        "total_fronts": summ.total_fronts,
+                        "total_points": summ.total_points,
+                        "has_references": len(summ.reference_instances) > 0,
+                    }
+                )
+            except Exception:
+                continue
 
     bundled_info = (
         list(pareto.describe_bundled_collections()) if hasattr(pareto, "describe_bundled_collections") else []

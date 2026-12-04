@@ -1,6 +1,6 @@
 """Pydantic request and response schemas for SAES-AI REST & Streaming endpoints."""
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -77,3 +77,15 @@ class OllamaPullResponse(BaseModel):
 
     status: str = "ok"
     message: str
+
+
+class ChatStatusResponse(BaseModel):
+    """Capability status of the SAES-AI assistant for client UI adaptation."""
+
+    enabled: bool
+    mode: Literal["local", "managed", "disabled"]
+    allow_provider_config: bool
+    multiuser_mode: bool = False
+    provider: str | None = None
+    model: str | None = None
+    reason: str | None = None

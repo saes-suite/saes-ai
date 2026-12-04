@@ -74,9 +74,19 @@ def _resolve_ollama_base_url(base_url: str | None = None) -> str:
     return raw.rstrip("/")
 
 
-def _sanitize_error_message(exc: Exception) -> str:
-    """Redact API keys from exception strings before displaying to users."""
-    return re.sub(r"([?&]key=)[^&\s'\"]+", r"\1***", str(exc))
+def _sanitize_error_message(exc: Exception | str) -> str:
+    """Redact API keys and credentials from exception strings before logging or displaying."""
+    text = str(exc)
+    text = re.sub(r"([?&]key=)[^&\s'\"]+", r"\1***", text, flags=re.IGNORECASE)
+    text = re.sub(r"(Bearer\s+)[A-Za-z0-9._\-]+", r"\1***", text, flags=re.IGNORECASE)
+    text = re.sub(
+        r"((?:x-api-key|x-goog-api-key|api[_-]?key)[\"']?\s*[:=]\s*[\"']?)[^\s'\",}]+",
+        r"\1***",
+        text,
+        flags=re.IGNORECASE,
+    )
+    text = re.sub(r"\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_\-]{12,}|AIza[0-9A-Za-z_\-]{20,})\b", "***", text)
+    return text
 
 
 def _extract_think_blocks(text: str) -> tuple[str | None, str]:
@@ -488,10 +498,11 @@ class StatisticalChatAgent:
 
                 yield from self._emit_text_tokens("Reached maximum tool execution steps. Please refine your request.")
         except Exception as exc:
-            logger.exception("OpenAI API error: %s", _sanitize_error_message(exc))
+            safe_err = _sanitize_error_message(exc)
+            logger.error("OpenAI API error (%s): %s", type(exc).__name__, safe_err)
             yield {
                 "type": "token",
-                "token": f"⚠️ **OpenAI API error:** {_sanitize_error_message(exc)}",
+                "token": f"⚠️ **OpenAI API error:** {safe_err}",
             }
 
     # ------------------------------------------------------------------
@@ -576,10 +587,11 @@ class StatisticalChatAgent:
 
                 yield from self._emit_text_tokens("Reached maximum tool execution steps. Please refine your request.")
         except Exception as exc:
-            logger.exception("Claude API error: %s", _sanitize_error_message(exc))
+            safe_err = _sanitize_error_message(exc)
+            logger.error("Claude API error (%s): %s", type(exc).__name__, safe_err)
             yield {
                 "type": "token",
-                "token": f"⚠️ **Claude API error:** {_sanitize_error_message(exc)}",
+                "token": f"⚠️ **Claude API error:** {safe_err}",
             }
 
     # ------------------------------------------------------------------
@@ -595,7 +607,8 @@ class StatisticalChatAgent:
             return
 
         selected_model = self.model.strip().replace("models/", "")
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{selected_model}:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{selected_model}:generateContent"
+        headers = {"x-goog-api-key": api_key}
 
         contents: list[dict[str, Any]] = []
         for h in self.history[-10:]:
@@ -614,7 +627,7 @@ class StatisticalChatAgent:
                         "contents": contents,
                         "tools": tools_payload,
                     }
-                    res = _post_with_retry(client, url, json_payload=payload)
+                    res = _post_with_retry(client, url, headers=headers, json_payload=payload)
                     data = res.json()
                     candidates = data.get("candidates", [])
                     if not candidates:
@@ -661,10 +674,11 @@ class StatisticalChatAgent:
 
                 yield from self._emit_text_tokens("Reached maximum tool execution steps. Please refine your request.")
         except Exception as exc:
-            logger.exception("Gemini API error: %s", _sanitize_error_message(exc))
+            safe_err = _sanitize_error_message(exc)
+            logger.error("Gemini API error (%s): %s", type(exc).__name__, safe_err)
             yield {
                 "type": "token",
-                "token": f"⚠️ **Gemini API error:** {_sanitize_error_message(exc)}",
+                "token": f"⚠️ **Gemini API error:** {safe_err}",
             }
 
     # ------------------------------------------------------------------
@@ -844,11 +858,12 @@ class StatisticalChatAgent:
 
                 yield from self._emit_text_tokens("Reached maximum tool execution steps. Please refine your request.")
         except Exception as exc:
-            logger.exception("Local AI error on %s: %s", clean_url, exc)
+            safe_err = _sanitize_error_message(exc)
+            logger.error("Local AI error on %s (%s): %s", clean_url, type(exc).__name__, safe_err)
             yield {
                 "type": "token",
                 "token": (
-                    f"⚠️ **Local AI error on `{clean_url}`:** {exc!s}. "
+                    f"⚠️ **Local AI error on `{clean_url}`:** {safe_err}. "
                     "Please ensure Ollama is running or select another provider in **AI Settings**."
                 ),
             }
@@ -967,9 +982,9 @@ class StatisticalChatAgent:
                     "message": "Google Gemini API key is missing. Please enter your API key.",
                 }
             try:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models?key={key}"
+                url = "https://generativelanguage.googleapis.com/v1beta/models"
                 with httpx.Client(timeout=10.0) as client:
-                    res = client.get(url)
+                    res = client.get(url, headers={"x-goog-api-key": key})
                     if res.status_code in (400, 403):
                         return {
                             "status": "error",
@@ -1000,7 +1015,7 @@ class StatisticalChatAgent:
                 return {
                     "status": "error",
                     "models": [],
-                    "message": f"Failed to connect to Google Gemini: {e!s}",
+                    "message": f"Failed to connect to Google Gemini: {_sanitize_error_message(e)}",
                 }
 
         if prov == "openai":
@@ -1030,7 +1045,11 @@ class StatisticalChatAgent:
                         "message": f"Successfully connected to OpenAI ({len(sorted_models)} models available).",
                     }
             except Exception as e:
-                return {"status": "error", "models": [], "message": f"Failed to connect to OpenAI: {e!s}"}
+                return {
+                    "status": "error",
+                    "models": [],
+                    "message": f"Failed to connect to OpenAI: {_sanitize_error_message(e)}",
+                }
 
         if prov == "anthropic":
             key = (api_key or os.getenv("ANTHROPIC_API_KEY") or "").strip()
@@ -1056,7 +1075,11 @@ class StatisticalChatAgent:
                         "message": f"Failed to fetch models from Anthropic (HTTP {res.status_code}).",
                     }
             except Exception as e:
-                return {"status": "error", "models": [], "message": f"Failed to connect to Anthropic: {e!s}"}
+                return {
+                    "status": "error",
+                    "models": [],
+                    "message": f"Failed to connect to Anthropic: {_sanitize_error_message(e)}",
+                }
 
         return {"status": "error", "models": [], "message": f"Unknown provider: {provider}"}
 
