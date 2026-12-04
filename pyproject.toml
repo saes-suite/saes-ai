@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "saes-ai"
-version = "0.7.0"
+version = "0.8.0"
 description = "Conversational Statistical AI Assistant backend for SAES Studio (saes-ui)"
 readme = "README.md"
 license = { text = "GPL-3.0-or-later" }

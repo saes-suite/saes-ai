@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [Released]
+
+## [0.8.0] — 2026-12-04 (@rorro6787)
+
 ### Added
 
 - Added environment-driven chatbot capability policy (`saes_ai.server.config`) and `GET /api/v1/chat/status` endpoint exposing `local`, `managed`, and `disabled` modes so public web deployments can run with a server-managed LLM or cleanly disable the chatbot without requiring LLM secrets at startup.
@@ -16,8 +20,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Switched Google Gemini API calls and provider probes to pass API keys via the `x-goog-api-key` header instead of `?key=` URL query strings, expanded `_sanitize_error_message` across providers and streaming errors, and removed raw unsanitized exception tracebacks from provider error logs.
-
-## [Released]
 
 ## [0.7.0] — 2026-12-03 (@rorro6787)
 
