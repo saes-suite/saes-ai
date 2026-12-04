@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added environment-driven chatbot capability policy (`saes_ai.server.config`) and `GET /api/v1/chat/status` endpoint exposing `local`, `managed`, and `disabled` modes so public web deployments can run with a server-managed LLM or cleanly disable the chatbot without requiring LLM secrets at startup.
+- Integrated shared HMAC-signed session middleware (`saes.server.sessions`), per-IP rate limiting (`SAES_AI_RATE_LIMIT_RPM`), and unified `DatasetWorkspace` support in `saes_ai.chat.tools` so agent dataset/Pareto tools respect per-session isolation and read-only built-in benchmarks.
+- Added `tests/unit/test_web_mode.py` covering chatbot gating, managed server-LLM enforcement, cross-service session isolation, secret redaction, and rate limiting.
+
+### Changed
+
+- Switched Google Gemini API calls and provider probes to pass API keys via the `x-goog-api-key` header instead of `?key=` URL query strings, expanded `_sanitize_error_message` across providers and streaming errors, and removed raw unsanitized exception tracebacks from provider error logs.
+
 ## [Released]
 
 ## [0.7.0] — 2026-12-03 (@rorro6787)

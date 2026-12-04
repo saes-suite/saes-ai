@@ -1,14 +1,20 @@
 """FastAPI standalone server for SAES-AI."""
 
+from __future__ import annotations
+
+import importlib
 import logging
 import os
 import sys
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from saes_ai.server.config import get_chatbot_config
 from saes_ai.server.routes import router as chat_router
 
 logger = logging.getLogger("saes_ai.server")
@@ -69,6 +75,25 @@ def configure_logging(level: str | None = None) -> None:
     pkg_logger.propagate = False
 
 
+def _cors_origins() -> list[str]:
+    raw = os.getenv("SAES_CORS_ORIGINS")
+    if not raw or not raw.strip():
+        return ["*"]
+    origins = [o.strip() for o in raw.split(",") if o.strip()]
+    return origins or ["*"]
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    ai_cfg = get_chatbot_config()
+    if ai_cfg.multiuser_mode:
+        if not (os.getenv("SAES_SESSION_SECRET") or "").strip():
+            raise RuntimeError(
+                "SAES_SESSION_SECRET must be set to a non-empty secret when SAES_MULTIUSER_MODE=true."
+            )
+    yield
+
+
 def create_app() -> FastAPI:
     """Create and configure standalone SAES-AI FastAPI application."""
     from saes_ai._version import __version__
@@ -79,11 +104,23 @@ def create_app() -> FastAPI:
         title="SAES-AI REST API",
         description="Stochastic Algorithm Evaluation Suite - AI Intelligence & Conversational Assistant Server",
         version=__version__,
+        lifespan=_lifespan,
     )
+
+    try:
+        sessions_mod = importlib.import_module("saes.server.sessions")
+        session_mw = getattr(sessions_mod, "SessionMiddleware", None)
+        rate_mw = getattr(sessions_mod, "RateLimitMiddleware", None)
+        if session_mw is not None:
+            app.add_middleware(session_mw)
+        if rate_mw is not None:
+            app.add_middleware(rate_mw, rpm_env_var="SAES_AI_RATE_LIMIT_RPM")
+    except ImportError:
+        logger.debug("saes.server.sessions unavailable; running without multi-user session middleware.")
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=_cors_origins(),
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -110,8 +147,16 @@ def create_app() -> FastAPI:
         return response
 
     @app.get("/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok", "service": "saes-ai-api", "version": __version__}
+    def health() -> dict[str, Any]:
+        ai_cfg = get_chatbot_config()
+        return {
+            "status": "ok",
+            "service": "saes-ai-api",
+            "version": __version__,
+            "chatbot_enabled": ai_cfg.enabled,
+            "chatbot_mode": ai_cfg.mode,
+            "multiuser_mode": ai_cfg.multiuser_mode,
+        }
 
     app.include_router(chat_router)
     return app
