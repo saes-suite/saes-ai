@@ -12,6 +12,7 @@ from typing import Any
 import saes
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
+from saes.server import storage as saes_storage
 from saes.server.storage import get_datasets_dir
 
 from saes_ai.chat.agent import StatisticalChatAgent, _sanitize_error_message
@@ -35,13 +36,11 @@ router = APIRouter(prefix="/api/v1", tags=["Chat"])
 
 def _resolve_active_workspace() -> tuple[Path, Any | None]:
     """Return ``(datasets_dir, workspace)`` using unified ``saes.server.storage``."""
-    try:
-        from saes.server.storage import get_workspace
-
-        ws = get_workspace()
-        return ws.root, ws
-    except ImportError:
-        return get_datasets_dir(), None
+    get_workspace_fn = getattr(saes_storage, "get_workspace", None)
+    if callable(get_workspace_fn):
+        ws = get_workspace_fn()
+        return Path(ws.root), ws
+    return get_datasets_dir(), None
 
 
 def _require_provider_config_allowed() -> None:

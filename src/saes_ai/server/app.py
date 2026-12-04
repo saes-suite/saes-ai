@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import logging
 import os
 import sys
@@ -86,11 +87,10 @@ def _cors_origins() -> list[str]:
 async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     ai_cfg = get_chatbot_config()
     if ai_cfg.multiuser_mode:
-        try:
-            from saes.server.config import get_server_config
-        except ImportError as exc:
-            raise RuntimeError("SAES_MULTIUSER_MODE=true requires saes >= 2.4.0 with session support.") from exc
-        get_server_config().require_session_secret()
+        if not (os.getenv("SAES_SESSION_SECRET") or "").strip():
+            raise RuntimeError(
+                "SAES_SESSION_SECRET must be set to a non-empty secret when SAES_MULTIUSER_MODE=true."
+            )
     yield
 
 
@@ -108,10 +108,13 @@ def create_app() -> FastAPI:
     )
 
     try:
-        from saes.server.sessions import RateLimitMiddleware, SessionMiddleware
-
-        app.add_middleware(SessionMiddleware)
-        app.add_middleware(RateLimitMiddleware, rpm_env_var="SAES_AI_RATE_LIMIT_RPM")
+        sessions_mod = importlib.import_module("saes.server.sessions")
+        session_mw = getattr(sessions_mod, "SessionMiddleware", None)
+        rate_mw = getattr(sessions_mod, "RateLimitMiddleware", None)
+        if session_mw is not None:
+            app.add_middleware(session_mw)
+        if rate_mw is not None:
+            app.add_middleware(rate_mw, rpm_env_var="SAES_AI_RATE_LIMIT_RPM")
     except ImportError:
         logger.debug("saes.server.sessions unavailable; running without multi-user session middleware.")
 

@@ -9,7 +9,6 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from saes.server.sessions import generate_session_id, resolve_session_dir, sign_session_id
 
 from saes_ai.chat.agent import StatisticalChatAgent, _sanitize_error_message
 from saes_ai.server.app import create_app
@@ -124,9 +123,69 @@ def test_explicit_disable_overrides_configured_keys(monkeypatch: pytest.MonkeyPa
         assert client.post("/api/v1/chat", json={"query": "hi"}).status_code == 503
 
 
+def test_managed_web_mode_enforces_server_llm(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _clear_ai_env(monkeypatch)
+    monkeypatch.setenv("SAES_DATASETS_DIR", str(tmp_path))
+    monkeypatch.setenv("SAES_MULTIUSER_MODE", "true")
+    monkeypatch.setenv("SAES_SESSION_SECRET", TEST_SECRET)
+    monkeypatch.setenv("SAES_AI_PROVIDER", "openai")
+    monkeypatch.setenv("SAES_AI_MODEL", "gpt-4o-mini")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-server-secret-key-1234567890")
+
+    captured: list[dict[str, Any]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        captured.append(
+            {
+                "url": str(req.url),
+                "auth": req.headers.get("authorization"),
+                "body": req.content.decode("utf-8"),
+            }
+        )
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"role": "assistant", "content": "Server managed reply."}}]},
+        )
+
+    monkeypatch.setattr("saes_ai.chat.agent.httpx.Client", _mock_httpx_client(handler))
+
+    with TestClient(create_app()) as client:
+        status = client.get("/api/v1/chat/status").json()
+        assert status["enabled"] is True
+        assert status["mode"] == "managed"
+        assert status["allow_provider_config"] is False
+        assert status["provider"] == "openai"
+        assert status["model"] == "gpt-4o-mini"
+        assert "sk-server-secret" not in str(status)
+
+        # Provider management endpoints blocked in managed mode
+        assert client.post("/api/v1/chat/probe", json={"provider": "openai"}).status_code == 403
+
+        # Attempt to override provider/model/base_url/api_key from client -> must be ignored
+        res = client.post(
+            "/api/v1/chat",
+            json={
+                "query": "Hello managed assistant",
+                "provider": "local",
+                "model": "attacker-model",
+                "base_url": "http://evil.example.com/v1",
+                "api_key": "sk-attacker-key",
+            },
+        )
+        assert res.status_code == 200
+        assert captured[0]["url"] == "https://api.openai.com/v1/chat/completions"
+        assert captured[0]["auth"] == "Bearer sk-server-secret-key-1234567890"
+        assert '"model": "gpt-4o-mini"' in captured[0]["body"] or '"model":"gpt-4o-mini"' in captured[0]["body"]
+
+
 def test_managed_web_mode_enforces_server_llm_and_session_isolation(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    sessions_mod = pytest.importorskip("saes.server.sessions")
+    generate_session_id = sessions_mod.generate_session_id
+    resolve_session_dir = sessions_mod.resolve_session_dir
+    sign_session_id = sessions_mod.sign_session_id
+
     _clear_ai_env(monkeypatch)
     monkeypatch.setenv("SAES_DATASETS_DIR", str(tmp_path))
     monkeypatch.setenv("SAES_MULTIUSER_MODE", "true")
@@ -194,35 +253,14 @@ def test_managed_web_mode_enforces_server_llm_and_session_isolation(
     monkeypatch.setattr("saes_ai.chat.agent.httpx.Client", _mock_httpx_client(handler))
 
     with TestClient(create_app()) as client:
-        status = client.get("/api/v1/chat/status").json()
-        assert status["enabled"] is True
-        assert status["mode"] == "managed"
-        assert status["allow_provider_config"] is False
-        assert status["provider"] == "openai"
-        assert status["model"] == "gpt-4o-mini"
-        assert "sk-server-secret" not in str(status)
-
-        # Provider management endpoints blocked in managed mode
-        assert client.post("/api/v1/chat/probe", json={"provider": "openai"}).status_code == 403
-
         # Authenticate as Session A using cookie signed with shared SAES_SESSION_SECRET
         client.cookies.set("saes_session", sign_session_id(sid_a, TEST_SECRET))
 
-        # Attempt to override provider/model/base_url/api_key from client -> must be ignored
         res = client.post(
             "/api/v1/chat",
-            json={
-                "query": "List my datasets",
-                "provider": "local",
-                "model": "attacker-model",
-                "base_url": "http://evil.example.com/v1",
-                "api_key": "sk-attacker-key",
-            },
+            json={"query": "List my datasets"},
         )
         assert res.status_code == 200
-        assert captured[0]["url"] == "https://api.openai.com/v1/chat/completions"
-        assert captured[0]["auth"] == "Bearer sk-server-secret-key-1234567890"
-        assert '"model": "gpt-4o-mini"' in captured[0]["body"] or '"model":"gpt-4o-mini"' in captured[0]["body"]
 
         # Verify tool call saw session_a.csv + built-in, NOT session_b.csv, and could not delete built-in
         second_call_body = captured[1]["body"]
@@ -275,6 +313,7 @@ def test_gemini_uses_header_and_secrets_never_leak(
 
 
 def test_ai_rate_limit_middleware(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    pytest.importorskip("saes.server.sessions")
     _clear_ai_env(monkeypatch)
     monkeypatch.setenv("SAES_DATASETS_DIR", str(tmp_path))
     monkeypatch.setenv("SAES_AI_RATE_LIMIT_RPM", "2")
