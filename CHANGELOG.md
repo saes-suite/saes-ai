@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Extended `saes_ai.chat.agent` and `saes_ai.chat.tools` to discover, list, inspect, validate, and analyze Apache Parquet (`.parquet`/`.pq`) benchmark datasets stored in the SAES workspace alongside `.csv` files.
+
 ## [Released]
 
 ## [0.8.0] — 2026-12-04 (@rorro6787)

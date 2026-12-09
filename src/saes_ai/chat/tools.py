@@ -23,7 +23,6 @@ import numpy as np
 import pandas as pd
 import saes
 from saes.domain.models import Dataset
-from saes.io.csv_reader import CSVReader
 from saes.stats.ranking import BayesianRankingTest, FriedmanNemenyiTest
 from saes.validation.validator import REQUIRED_COLUMNS, DatasetValidator
 
@@ -118,15 +117,26 @@ def _import_saes_server_helper(name: str, feature_label: str) -> Callable[..., A
     return fn
 
 
+_SUPPORTED_DATASET_SUFFIXES = (".csv", ".parquet", ".pq")
+_PARQUET_SUFFIXES = (".parquet", ".pq")
+
+
 def _sanitize_csv_filename(name: str) -> str:
     raw = (name or "").strip()
     if not raw:
         return "dataset.csv"
     if "\x00" in raw or "/" in raw or "\\" in raw or ".." in raw or raw.startswith("."):
         raise ValueError(f"Invalid dataset filename: {name!r}")
-    if not raw.lower().endswith(".csv"):
+    if not raw.lower().endswith(_SUPPORTED_DATASET_SUFFIXES):
         raw = f"{raw}.csv"
     return raw
+
+
+def _read_dataset_as_csv_text(file_path: Path) -> str:
+    """Read a CSV or Parquet dataset file and return its CSV text representation."""
+    if file_path.suffix.lower() in _PARQUET_SUFFIXES:
+        return str(saes.load(file_path).df.to_csv(index=False))
+    return file_path.read_text(encoding="utf-8", errors="replace")
 
 
 def _safe_pareto_name(name: str) -> str:
@@ -151,14 +161,14 @@ def _resolve_dataset_csv(
         if ctx.workspace is not None:
             try:
                 file_path, _readonly = ctx.workspace.resolve_read(safe)
-                return file_path.read_text(encoding="utf-8", errors="replace"), safe, file_path
+                return _read_dataset_as_csv_text(file_path), safe, file_path
             except Exception:
                 pass
         else:
             root_resolved = ctx.datasets_dir.resolve()
             file_path = (root_resolved / safe).resolve()
             if file_path.is_relative_to(root_resolved) and file_path.is_file():
-                return file_path.read_text(encoding="utf-8", errors="replace"), safe, file_path
+                return _read_dataset_as_csv_text(file_path), safe, file_path
         if ctx.staged_csv is not None and (ctx.staged_filename == target or ctx.staged_filename == safe):
             return ctx.staged_csv, safe, None
         raise FileNotFoundError(f"Dataset '{safe}' not found in SAES storage.")
@@ -229,9 +239,18 @@ def _tool_list_datasets(ctx: ToolContext, _args: dict[str, Any]) -> dict[str, An
                 continue
     else:
         ctx.datasets_dir.mkdir(parents=True, exist_ok=True)
-        for f in sorted(ctx.datasets_dir.glob("*.csv"), key=lambda p: p.stat().st_mtime, reverse=True):
-            if f.is_file() and not f.name.startswith("."):
-                file_entries.append((f, False, "user"))
+        for f in sorted(
+            (
+                p
+                for p in ctx.datasets_dir.iterdir()
+                if p.is_file()
+                and not p.name.startswith(".")
+                and p.suffix.lower() in _SUPPORTED_DATASET_SUFFIXES
+            ),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        ):
+            file_entries.append((f, False, "user"))
 
     items: list[dict[str, Any]] = []
     for f, readonly, source in file_entries:
@@ -243,7 +262,7 @@ def _tool_list_datasets(ctx: ToolContext, _args: dict[str, Any]) -> dict[str, An
             "source": source,
         }
         try:
-            df = CSVReader().read(f)
+            df = saes.load(f).df
             val = DatasetValidator().validate(df)
             entry["row_count"] = int(len(df))
             entry["is_valid"] = bool(val.is_valid)

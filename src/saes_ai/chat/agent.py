@@ -216,7 +216,11 @@ class StatisticalChatAgent:
 
         try:
             ctx.datasets_dir.mkdir(parents=True, exist_ok=True)
-            stored_files = sorted(p.name for p in ctx.datasets_dir.glob("*.csv") if p.is_file())
+            stored_files = sorted(
+                p.name
+                for p in ctx.datasets_dir.iterdir()
+                if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in {".csv", ".parquet", ".pq"}
+            )
             if stored_files:
                 state_lines.append(
                     f"- **Datasets in Storage ({len(stored_files)})**: "
