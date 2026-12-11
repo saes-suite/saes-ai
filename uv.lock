@@ -1815,7 +1815,7 @@ wheels = [
 
 [[package]]
 name = "saes"
-version = "2.5.2"
+version = "2.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -1826,9 +1826,9 @@ dependencies = [
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "statsmodels" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/00/00/6935f9de868b64fc81916dd7ff521b998711bfe1e63e5d0b156e040b1302/saes-2.5.2.tar.gz", hash = "sha256:2d043e10612f9c782219c910581915615f5f5ab6a230d2f85d3d09ee5a46ccf5", size = 1284980, upload-time = "2026-12-08T19:12:37.215Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/34/f2/bcff92b7f1f65a37b7e30c79dba437cb4a195b1580ea255d40de6e743c4b/saes-2.6.0.tar.gz", hash = "sha256:880ca546024ea1493aef274b72614d5aa0072b5388e45616e650bbcef55e608f", size = 1293001, upload-time = "2026-12-09T13:07:32.046Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f8/9e/91f3b0aa87769ea79404b9048128cd5879f7950c1afa7b94227b3521f219/saes-2.5.2-py3-none-any.whl", hash = "sha256:15c27a7e3d87ba04d543f325fdb2994cfc990e9541406d79b92ba887c4baa7cd", size = 769567, upload-time = "2026-12-08T19:12:35.61Z" },
+    { url = "https://files.pythonhosted.org/packages/cf/27/d6a00507532e28a31282abbe4d227a11c4c1c7c2e505bb5a53eade22f119/saes-2.6.0-py3-none-any.whl", hash = "sha256:33fcf387170e6117d3952e7edd723ecc6618b538c7392c606b749e6e75345e71", size = 771693, upload-time = "2026-12-09T13:07:30.441Z" },
 ]
 
 [package.optional-dependencies]
@@ -1840,7 +1840,7 @@ viz = [
 
 [[package]]
 name = "saes-ai"
-version = "0.10.0"
+version = "0.10.1"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
