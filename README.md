@@ -6,6 +6,8 @@
 
 > Conversational Statistical AI Assistant backend powering the SAES Web/Desktop Studio (`saes-ui`).
 
+🌐 **Live Web App:** [https://khaos.uma.es/saes/](https://khaos.uma.es/saes/)
+
 ## Overview
 
 `saes-ai` connects Large Language Models to the deterministic statistical engine of `saes` inside `saes-ui` (for coding-agent workflows against the `saes` Python API, see [`saes-plugins`](https://github.com/saes-suite/saes-plugins)):
