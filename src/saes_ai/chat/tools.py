@@ -1097,19 +1097,22 @@ def _tool_run_tost_equivalence(ctx: ToolContext, args: dict[str, Any]) -> dict[s
     dataset, fname = _load_validated_dataset(ctx, dataset_name=args.get("dataset_name"))
     run_tost_for_dataset = _import_saes_server_helper("run_tost_for_dataset", "TOST equivalence testing")
 
-    res = run_tost_for_dataset(
-        dataset=dataset,
-        metric=args.get("metric"),
-        algo_a=args.get("algo_a"),
-        algo_b=args.get("algo_b"),
-        low_eqbound=float(args.get("low_eqbound", 0.05)),
-        high_eqbound=float(args["high_eqbound"]) if args.get("high_eqbound") is not None else None,
-        scope=str(args.get("scope", "single-instance")),
-        instance=args.get("instance"),
-        alpha=float(args.get("alpha", ctx.alpha)),
-        paired=bool(args.get("paired", False)),
-        equal_var=bool(args.get("equal_var", False)),
-    )
+    tost_kwargs: dict[str, Any] = {
+        "dataset": dataset,
+        "metric": args.get("metric"),
+        "algo_a": args.get("algo_a"),
+        "algo_b": args.get("algo_b"),
+        "low_eqbound": float(args.get("low_eqbound", 0.05)),
+        "high_eqbound": float(args["high_eqbound"]) if args.get("high_eqbound") is not None else None,
+        "scope": str(args.get("scope", "single-instance")),
+        "instance": args.get("instance"),
+        "alpha": float(args.get("alpha", ctx.alpha)),
+        "paired": bool(args.get("paired", False)),
+        "equal_var": bool(args.get("equal_var", False)),
+    }
+    if args.get("rho") is not None:
+        tost_kwargs["rho"] = float(args["rho"])
+    res = run_tost_for_dataset(**tost_kwargs)
     return {"filename": fname, **res.model_dump()}
 
 
@@ -1829,6 +1832,13 @@ SAES_AGENT_TOOLS: list[ToolSpec] = [
                 "alpha": {"type": "number", "default": 0.05},
                 "paired": {"type": "boolean", "default": False},
                 "equal_var": {"type": "boolean", "default": False},
+                "rho": {
+                    "type": "number",
+                    "description": (
+                        "Optional Nadeau & Bengio CV correlation 1/k = n_test/(n_train+n_test) "
+                        "(e.g., 0.1 for 10-fold CV) when paired=True."
+                    ),
+                },
             },
             "required": ["metric"],
         },
@@ -1850,7 +1860,13 @@ SAES_AGENT_TOOLS: list[ToolSpec] = [
                 "scope": {"type": "string", "enum": ["single-instance", "all-instances"], "default": "single-instance"},
                 "instance": {"type": "string"},
                 "rope": {"type": "number", "default": 0.01},
-                "rho": {"type": "number", "description": "CV correlation n_test/n_train (e.g., 0.111 for 10-fold CV)."},
+                "rho": {
+                    "type": "number",
+                    "description": (
+                        "CV correlation 1/k = n_test/(n_train+n_test) "
+                        "(e.g., 0.1 for 10-fold CV so rho/(1-rho) = 1/9)."
+                    ),
+                },
             },
             "required": ["metric"],
         },

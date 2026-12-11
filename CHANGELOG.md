@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Exposed the optional Nadeau & Bengio correlation parameter `rho` in the `run_tost_equivalence` assistant tool (`saes_ai.chat.tools`).
+
+### Fixed
+
+- Corrected the `rho` parameter description in `run_bayesian_correlated_ttest` (`1/k = n_test / (n_train + n_test)`, e.g., `0.1` for 10-fold CV so that `rho / (1 - rho) = 1/9`).
+
 ## [Released]
 
 ## [0.10.0] — 2026-12-09 (@rorro6787)
