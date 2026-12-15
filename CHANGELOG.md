@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Exposed the `normalize` boolean option (default `True`, matching jMetal reference-front normalization) in the `extract_pareto_indicators` assistant tool (`saes_ai.chat.tools`).
+
 ## [Released]
 
 ## [0.10.1] — 2026-12-11 (@rorro6787)
