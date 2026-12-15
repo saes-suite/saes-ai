@@ -1434,10 +1434,15 @@ def _tool_extract_pareto_indicators(ctx: ToolContext, args: dict[str, Any]) -> d
     raw_fname = str(args.get("dataset_filename") or f"{study_name}_indicators.csv")
     safe_fname = _sanitize_csv_filename(raw_fname)
 
+    normalize = bool(args.get("normalize", True))
+    extra_kwargs: dict[str, Any] = {}
+    if "normalize" in inspect.signature(coll.to_indicators_dataset).parameters:
+        extra_kwargs["normalize"] = normalize
     ds = coll.to_indicators_dataset(
         indicators=list(indicators),
         instances=args.get("instances"),
         algorithms=args.get("algorithms"),
+        **extra_kwargs,
     )
     out_path = ctx.datasets_dir / safe_fname
     ds.df.to_csv(out_path, index=False)
@@ -2084,6 +2089,14 @@ SAES_AGENT_TOOLS: list[ToolSpec] = [
                 },
                 "instances": {"type": "array", "items": {"type": "string"}},
                 "algorithms": {"type": "array", "items": {"type": "string"}},
+                "normalize": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": (
+                        "Normalize fronts to [0, 1]^m using the reference front bounds before computing "
+                        "indicators (default True, matching jMetal). Set False to evaluate in raw objective space."
+                    ),
+                },
             },
             "required": ["study_name"],
         },
