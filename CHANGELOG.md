@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Updated umbrella repository reference in `README.md` from `saes-bundle` to `saes-studio`.
+
 ## [Released]
 
 ## [0.10.2] — 2026-12-15 (@rorro6787)
