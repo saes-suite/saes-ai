@@ -18,7 +18,7 @@
 
 ## Quickstart
 
-`saes-ai` is designed to run alongside `saes` (`:8060`) and `saes-ui` (`:1420`) via the [`saes-bundle`](https://github.com/saes-suite/saes-bundle) umbrella workspace, Docker Compose, or the SAES Desktop application.
+`saes-ai` is designed to run alongside `saes` (`:8060`) and `saes-ui` (`:1420`) via the [`saes-studio`](https://github.com/saes-suite/saes-studio) umbrella workspace, Docker Compose, or the SAES Desktop application.
 
 ```bash
 # Clone and install locally with uv
